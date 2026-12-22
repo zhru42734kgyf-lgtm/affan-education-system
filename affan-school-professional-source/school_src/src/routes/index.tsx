@@ -1,193 +1,291 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
-import { Brand } from '@/components/brand'
-import { HazriGrid, MarkKey } from '@/components/hazri-grid'
-import { classrooms, defaultClassId, type Classroom } from '@/data/fixtures'
-import { formatDate, getToday, schoolDays } from '@/lib/dates'
-import { useSchool } from '@/lib/school-store'
-import { cn } from '@/lib/utils'
+import { Link, createFileRoute } from "@tanstack/react-router";
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarCheck2,
+  CircleUserRound,
+  ClipboardList,
+  Plus,
+  UserRoundPlus,
+} from "lucide-react";
+import { Brand } from "@/components/brand";
+import { Button } from "@/components/ui/button";
+import { formatDate, getToday } from "@/lib/dates";
+import { useSchool } from "@/lib/school-store";
 
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute("/")({
   loader: () => ({ today: getToday() }),
-  component: Home,
-})
+  head: () => ({ meta: [{ title: "Dashboard | Affan Education System" }] }),
+  component: Dashboard,
+});
 
-const spineCloth: Record<Classroom['cloth'], string> = {
-  green: 'bg-cloth-green text-white',
-  navy: 'bg-cloth-navy text-white',
-  maroon: 'bg-cloth-maroon text-white',
-  mustard: 'bg-mustard text-foreground',
-}
-const spineHeights = [
-  'md:h-80',
-  'md:h-96',
-  'md:h-[21rem]',
-  'md:h-[23rem]',
-  'md:h-[19rem]',
-  'md:h-[22rem]',
-  'md:h-96',
-  'md:h-[20rem]',
-]
+function Dashboard() {
+  const { today } = Route.useLoaderData();
+  const { profile, classes, students, attendance } = useSchool();
+  const todayRecords = attendance.filter((record) => record.date === today);
+  const present = todayRecords.filter(({ mark }) => mark === "P").length;
+  const absent = todayRecords.filter(({ mark }) => mark === "A").length;
+  const leave = todayRecords.filter(({ mark }) => mark === "L").length;
+  const marked = present + absent + leave;
+  const attendancePercent = marked ? Math.round((present / marked) * 100) : 0;
+  const recentStudents = [...students]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 5);
+  const classId = classes[0]?.id ?? "";
 
-function Home() {
-  const { today } = Route.useLoaderData()
-  const { studentsIn } = useSchool()
-  const heroStudents = studentsIn(defaultClassId).slice(0, 5)
-  const sample = studentsIn(defaultClassId)[1]
-  const heroClass = classrooms.find(({ id }) => id === defaultClassId)
+  const stats = [
+    {
+      label: "Total students",
+      value: students.length,
+      icon: CircleUserRound,
+      color: "text-primary",
+    },
+    {
+      label: "Classes you can access",
+      value: classes.length,
+      icon: BookOpen,
+      color: "text-indigo-600",
+    },
+    {
+      label: "Today present",
+      value: present,
+      icon: CalendarCheck2,
+      color: "text-green-700",
+    },
+    {
+      label: "Today absent / leave",
+      value: `${absent} / ${leave}`,
+      icon: ClipboardList,
+      color: "text-amber-700",
+    },
+  ];
 
   return (
-    <>
-      <div className="cloth bg-cloth-green text-white">
-        <header className="mx-auto flex max-w-content items-center justify-between gap-4 px-4 py-5 sm:px-6">
+    <div className="min-h-svh bg-background">
+      <header className="cloth bg-cloth-green text-white">
+        <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
           <Brand />
-          <Link
-            to="/panel"
-            search={{ class: defaultClassId }}
-            className="hidden rounded-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-mustard sm:block"
-          >
-            Teacher panel
-          </Link>
-        </header>
-
-        <section className="mx-auto grid max-w-content gap-10 px-4 pt-10 sm:px-6 lg:grid-cols-[5fr_6fr] lg:gap-14 lg:pt-16">
-          <div className="lg:pb-24">
-            <h1 className="title-wide text-[2.75rem] leading-[1.02] sm:text-6xl">
-              Class ka poora register, ab online
-            </h1>
-            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-white/85">
-              Jo kaam teacher copy aur paper par likhte hain, woh yahan hota
-              hai. Apni class kholein, students ki details likhein aur roz ki
-              hazri lagayein.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-              <Link
-                to="/panel"
-                search={{ class: defaultClassId }}
-                className="inline-flex h-12 items-center gap-2 rounded-md bg-mustard px-6 text-base font-bold text-foreground transition-transform outline-none hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-cloth-green active:translate-y-0 motion-reduce:transition-none"
-              >
-                Teacher panel kholein
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
-              <a
-                href="#classes"
-                className="rounded-sm font-semibold underline decoration-white/40 underline-offset-4 outline-none hover:decoration-white focus-visible:ring-2 focus-visible:ring-mustard"
-              >
-                Apni class chunein
-              </a>
-            </div>
-          </div>
-
-          <div className="-mb-16 self-end rounded-t-lg rounded-b-sm bg-card text-card-foreground shadow-[0_24px_48px_-20px_rgb(8_32_25/0.55)] lg:-mb-20">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 pt-4 pb-2">
-              <h2 className="text-xl font-bold">{heroClass?.name} ki hazri</h2>
-              <p className="text-sm text-muted-foreground">
-                Khaane ko dabakar dekhein
-              </p>
-            </div>
-            <HazriGrid
-              students={heroStudents}
-              days={schoolDays(today, 4)}
-              caption={`${heroClass?.name} ki hazri ka sample`}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <MarkKey />
-              <p className="text-sm text-muted-foreground">Sample data</p>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <main>
-        <section
-          id="classes"
-          className="mx-auto max-w-content scroll-mt-6 px-4 pt-32 pb-20 sm:px-6 lg:pt-40"
-        >
-          <h2 className="title-wide text-3xl sm:text-4xl">
-            Apni class ka register uthaein
-          </h2>
-          <p className="mt-3 max-w-reading text-lg text-muted-foreground">
-            Har class ka alag register hai, aur us par class teacher ka naam
-            likha hai.
+          <p className="text-sm text-white/85">
+            {profile?.school_name} · {formatDate(today)}
           </p>
-          <ul className="mt-10 flex flex-col gap-1.5 md:flex-row md:items-end md:gap-2 md:border-b-8 md:border-[#8d6b45]">
-            {classrooms.map((classroom, index) => (
-              <li key={classroom.id} className="md:flex-1">
-                <Link
-                  to="/panel"
-                  search={{ class: classroom.id }}
-                  className={cn(
-                    'cloth flex items-center justify-between gap-4 rounded-sm px-5 py-3.5 transition-transform duration-200 outline-none hover:translate-x-2 focus-visible:ring-3 focus-visible:ring-ink focus-visible:ring-offset-2 motion-reduce:transition-none md:flex-col md:rounded-b-none md:px-0 md:py-5 md:hover:translate-x-0 md:hover:-translate-y-4',
-                    spineCloth[classroom.cloth],
-                    spineHeights[index],
-                  )}
-                >
-                  <span className="text-xl font-bold md:rotate-180 md:text-2xl md:[writing-mode:vertical-rl]">
-                    {classroom.name}
-                  </span>
-                  <span className="text-right text-sm opacity-90 md:rotate-180 md:text-base md:[writing-mode:vertical-rl]">
-                    {classroom.teacher}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        </div>
+      </header>
+      <main className="mx-auto max-w-content px-4 py-8 sm:px-6 sm:py-10">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-primary">
+              School overview
+            </p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
+              Assalamu alaikum, {profile?.display_name || "Teacher"}
+            </h1>
+            <p className="mt-2 text-muted-foreground">
+              Aaj ke class register aur attendance ka khulasa.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <Link to="/panel" search={{ class: classId }}>
+                <UserRoundPlus aria-hidden="true" />
+                Student add karein
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/panel/hazri" search={{ class: classId }}>
+                <CalendarCheck2 aria-hidden="true" />
+                Hazri lein
+              </Link>
+            </Button>
+          </div>
+        </div>
+
+        <section
+          aria-label="School statistics"
+          className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          {stats.map(({ label, value, icon: Icon, color }) => (
+            <article
+              key={label}
+              className="rounded-xl border bg-card p-5 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-muted-foreground">
+                  {label}
+                </p>
+                <Icon aria-hidden="true" className={`size-5 ${color}`} />
+              </div>
+              <p className="mt-4 text-3xl font-bold tabular-nums">{value}</p>
+            </article>
+          ))}
         </section>
 
-        {sample && (
-          <section className="border-t bg-card">
-            <div className="mx-auto grid max-w-content gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[6fr_5fr] lg:items-center lg:gap-16">
-              <dl className="order-last border-t-2 border-rule lg:order-first">
-                {[
-                  ['Naam', sample.name],
-                  ['Walid / guardian', sample.guardian],
-                  ['Roll number', String(sample.roll)],
-                  ['Date of birth', formatDate(sample.dob)],
-                  ['Phone', sample.phone],
-                  ['Pata', sample.address],
-                ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="grid grid-cols-[8.5rem_1fr] items-end border-b border-rule sm:grid-cols-[11rem_1fr]"
-                  >
-                    <dt className="border-r-2 border-margin-line/60 py-3 text-sm text-muted-foreground">
-                      {label}
-                    </dt>
-                    <dd className="pt-3 pb-1.5 pl-4 font-ink text-lg leading-snug text-ink sm:text-xl">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+        <section className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <article className="rounded-xl border bg-card p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="title-wide text-3xl sm:text-4xl">
-                  Har student ka apna page
-                </h2>
-                <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-                  Ghar ka pata, guardian ka number, date of birth aur zaroori
-                  baatein ek hi jagah. Naam ya roll number likhein aur student
-                  ka page khul jata hai.
+                <h2 className="text-lg font-bold">Aaj ki attendance</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {marked
+                    ? `${marked} attendance records saved`
+                    : "Abhi attendance record nahi hui"}
                 </p>
-                <Link
-                  to="/panel"
-                  search={{ class: defaultClassId }}
-                  className="mt-6 inline-flex items-center gap-2 rounded-sm font-bold text-primary underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  Students ki list dekhein
-                  <ArrowRight aria-hidden="true" className="size-4" />
-                </Link>
               </div>
+              <span className="text-2xl font-bold text-primary tabular-nums">
+                {marked ? `${attendancePercent}%` : "—"}
+              </span>
             </div>
-          </section>
-        )}
-      </main>
+            <div
+              className="mt-5 h-2.5 overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Today's present percentage"
+              aria-valuenow={attendancePercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-[width]"
+                style={{ width: `${attendancePercent}%` }}
+              />
+            </div>
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              <span>
+                <strong className="text-green-700">{present}</strong> Present
+              </span>
+              <span>
+                <strong className="text-destructive">{absent}</strong> Absent
+              </span>
+              <span>
+                <strong className="text-amber-700">{leave}</strong> Leave
+              </span>
+            </div>
+            {!marked && (
+              <Button asChild variant="outline" className="mt-5">
+                <Link to="/panel/hazri" search={{ class: classId }}>
+                  Aaj ki attendance shuru karein{" "}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+            )}
+          </article>
 
-      <footer className="cloth bg-cloth-green text-white">
-        <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6">
-          <Brand />
-          <p className="text-sm text-white/80">Teachers ka online register</p>
-        </div>
-      </footer>
-    </>
-  )
+          <article className="rounded-xl border bg-card p-5 shadow-sm sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold">Recently added students</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Latest school records
+                </p>
+              </div>
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/panel" search={{ class: classId }}>
+                  Sab dekhein
+                </Link>
+              </Button>
+            </div>
+            {recentStudents.length ? (
+              <ul className="mt-4 divide-y">
+                {recentStudents.map((student) => {
+                  const classroom = classes.find(
+                    ({ id }) => id === student.classId,
+                  );
+                  return (
+                    <li
+                      key={student.id}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{student.name}</p>
+                        <p className="truncate text-sm text-muted-foreground">
+                          {classroom
+                            ? `${classroom.name} · ${classroom.section}`
+                            : "Class"}{" "}
+                          · Roll {student.roll}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {formatDate(student.createdAt.slice(0, 10))}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="mt-5 rounded-lg border border-dashed p-6 text-center">
+                <p className="font-semibold">Abhi student records nahi hain</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Pehla student add karke register shuru karein.
+                </p>
+                <Button asChild size="sm" className="mt-4">
+                  <Link to="/panel" search={{ class: classId }}>
+                    <Plus aria-hidden="true" /> Student add karein
+                  </Link>
+                </Button>
+              </div>
+            )}
+          </article>
+        </section>
+
+        <section
+          aria-label="Quick actions"
+          className="mt-6 grid gap-3 sm:grid-cols-3"
+        >
+          <QuickAction
+            to="/panel"
+            classId={classId}
+            title="Student register"
+            detail="Student details add, search aur edit karein"
+            icon={CircleUserRound}
+          />
+          <QuickAction
+            to="/panel/classes"
+            title="Class management"
+            detail="School classes aur sections dekhein"
+            icon={BookOpen}
+          />
+          <QuickAction
+            to="/panel/reports"
+            title="Attendance reports"
+            detail="Saved attendance records review karein"
+            icon={ClipboardList}
+          />
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function QuickAction({
+  to,
+  classId,
+  title,
+  detail,
+  icon: Icon,
+}: {
+  to: "/panel" | "/panel/classes" | "/panel/reports";
+  classId?: string;
+  title: string;
+  detail: string;
+  icon: typeof BookOpen;
+}) {
+  return (
+    <Link
+      to={to}
+      search={{ class: classId ?? "" }}
+      className="group flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-primary/40 hover:bg-accent/40"
+    >
+      <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-accent text-primary">
+        <Icon aria-hidden="true" className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="mt-0.5 block text-sm text-muted-foreground">
+          {detail}
+        </span>
+      </span>
+      <ArrowRight
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1"
+      />
+    </Link>
+  );
 }

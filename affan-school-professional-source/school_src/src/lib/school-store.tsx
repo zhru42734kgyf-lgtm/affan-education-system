@@ -1,38 +1,584 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { initialStudents, type Mark, type Student } from '@/data/fixtures'
-import { supabase, supabaseReady } from '@/lib/supabase'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import type { User } from "@supabase/supabase-js";
+import type {
+  AttendanceRecord,
+  Classroom,
+  Mark,
+  Student,
+} from "@/data/fixtures";
+import type { Database } from "@/lib/database.types";
+import { getToday } from "@/lib/dates";
+import { supabase, supabaseReady } from "@/lib/supabase";
 
-export type StudentInput = Omit<Student, 'id' | 'classId'>
+type ProfileRow = Database["public"]["Tables"]["staff_profiles"]["Row"];
+export type SchoolProfile = ProfileRow & { school_name: string };
+export type StudentInput = Omit<
+  Student,
+  "id" | "schoolId" | "classId" | "createdAt" | "updatedAt"
+>;
+export type ClassInput = Pick<Classroom, "name" | "section" | "teacher">;
+export type AttendanceChange = { studentId: string; date: string; mark: Mark };
+export type StoreStatus =
+  "loading" | "setup" | "signed-out" | "ready" | "error";
+
 type SchoolStore = {
- studentsIn:(classId:string)=>Student[]; addStudent:(classId:string,input:StudentInput)=>void; updateStudent:(id:string,input:StudentInput)=>void; removeStudent:(id:string)=>void; restoreStudent:(student:Student)=>void;
- getMark:(studentId:string,date:string,openDay:string)=>Mark|undefined; setMark:(studentId:string,date:string,mark:Mark)=>void; clearMarks:(studentIds:string[],date:string)=>void; fillPresent:(studentIds:string[],date:string)=>void
+  status: StoreStatus;
+  passwordRecovery: boolean;
+  profile: SchoolProfile | null;
+  user: User | null;
+  classes: Classroom[];
+  students: Student[];
+  attendance: AttendanceRecord[];
+  error: string | null;
+  signIn: (email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  updatePassword: (password: string) => Promise<void>;
+  initializeSchool: (schoolName: string, fullName: string) => Promise<void>;
+  refresh: () => Promise<void>;
+  addClass: (input: ClassInput) => Promise<void>;
+  updateClass: (id: string, input: ClassInput) => Promise<void>;
+  removeClass: (id: string) => Promise<void>;
+  studentsIn: (classId: string) => Student[];
+  addStudent: (classId: string, input: StudentInput) => Promise<void>;
+  updateStudent: (id: string, input: StudentInput) => Promise<void>;
+  removeStudent: (id: string) => Promise<void>;
+  getMark: (studentId: string, date: string) => Mark | undefined;
+  saveMarks: (changes: AttendanceChange[]) => Promise<void>;
+};
+
+const SchoolContext = createContext<SchoolStore | null>(null);
+
+function friendlyDatabaseError(error: { code?: string; message?: string }) {
+  if (error.code === "23505") {
+    if (error.message?.includes("admission")) {
+      return "Yeh admission number pehle se school mein maujood hai.";
+    }
+    return "Yeh roll number is class mein pehle se maujood hai.";
+  }
+  if (error.code === "23503" || error.code === "42501") {
+    return "Is record ko badalne ki ijazat nahi hai, ya is class mein records maujood hain.";
+  }
+  if (error.code === "23514") return "Di gayi details valid nahi hain.";
+  if (error.code === "PGRST116") return "Record ab maujood nahi hai.";
+  return "Save nahi ho saka. Connection check karke dobara koshish karein.";
 }
-const SchoolContext=createContext<SchoolStore|null>(null)
-const markKey=(studentId:string,date:string)=>`${studentId}|${date}`
-const fromDb=(r:any):Student=>({id:r.id,classId:r.class_id,roll:r.roll,name:r.name,guardian:r.guardian??'',phone:r.phone??'',dob:r.dob??'',address:r.address??'',admissionNo:r.admission_no??'',notes:r.notes??''})
-const toDb=(classId:string,s:StudentInput)=>({class_id:classId,roll:s.roll,name:s.name,guardian:s.guardian,phone:s.phone,dob:s.dob||null,address:s.address,admission_no:s.admissionNo,notes:s.notes})
-export function SchoolProvider({children}:{children:React.ReactNode}){
- const [students,setStudents]=useState<Student[]>([]); const [marks,setMarks]=useState<Record<string,Mark>>({}); const [session,setSession]=useState<any>(null); const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [authError,setAuthError]=useState('');
- useEffect(()=>{ if(!supabase||!supabaseReady)return; supabase.auth.getSession().then(({data})=>setSession(data.session)); const {data}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next)); return()=>data.subscription.unsubscribe() },[]);
- useEffect(()=>{ if(!supabase||!supabaseReady||!session)return; let alive=true;
-  const load=async()=>{const {data,error}=await supabase!.from('students').select('*').order('roll'); if(!error&&alive)setStudents((data??[]).map(fromDb)); const a=await supabase!.from('attendance').select('*');if(!a.error&&alive)setMarks(Object.fromEntries((a.data??[]).map(x=>[markKey(x.student_id,x.attendance_date),x.mark as Mark])))};
-  load(); const channel=supabase.channel('school-live').on('postgres_changes',{event:'*',schema:'public',table:'students'},load).on('postgres_changes',{event:'*',schema:'public',table:'attendance'},load).subscribe();return()=>{alive=false;supabase!.removeChannel(channel)}
- },[])
- const store=useMemo<SchoolStore>(()=>({
-  studentsIn:id=>students.filter(s=>s.classId===id).sort((a,b)=>a.roll-b.roll),
-  addStudent:(classId,input)=>{if(!supabase){alert('Database configure nahi hai. .env settings karein.');return} void supabase.from('students').insert(toDb(classId,input)).then(({error})=>{if(error)alert(error.message)})},
-  updateStudent:(id,input)=>{if(!supabase)return;void supabase.from('students').update({...input,admission_no:input.admissionNo,dob:input.dob||null}).eq('id',id).then(({error})=>{if(error)alert(error.message)})},
-  removeStudent:id=>{if(!supabase)return;void supabase.from('students').delete().eq('id',id).then(({error})=>{if(error)alert(error.message)})},
-  restoreStudent:student=>{if(!supabase)return;void supabase.from('students').insert(toDb(student.classId,student)).then(({error})=>{if(error)alert(error.message)})},
-  getMark:(studentId,date,openDay)=>marks[markKey(studentId,date)],
-  setMark:(studentId,date,mark)=>{if(!supabase)return;setMarks(a=>({...a,[markKey(studentId,date)]:mark}));void supabase.from('attendance').upsert({student_id:studentId,attendance_date:date,mark,updated_at:new Date().toISOString()},{onConflict:'student_id,attendance_date'}).then(({error})=>{if(error)alert(error.message)})},
-  clearMarks:(ids,date)=>{if(!supabase)return;setMarks(a=>{const n={...a};ids.forEach(id=>delete n[markKey(id,date)]);return n});void supabase.from('attendance').delete().in('student_id',ids).eq('attendance_date',date)},
-  fillPresent:(ids,date)=>{if(!supabase)return;setMarks(a=>({...a,...Object.fromEntries(ids.map(id=>[markKey(id,date),'P']))}));void supabase.from('attendance').upsert(ids.map(student_id=>({student_id,attendance_date:date,mark:'P'})),{onConflict:'student_id,attendance_date'})}
- }),[students,marks])
- if(!supabaseReady||!supabase)return <div className="min-h-screen grid place-items-center bg-slate-50 p-6"><div className="max-w-md rounded-2xl bg-white p-8 shadow-xl"><h1 className="text-2xl font-bold text-slate-900">Affan Education System</h1><p className="mt-3 text-slate-600">Live database setup required. Add Supabase project URL and anon key to Netlify environment variables, then redeploy.</p><p className="mt-4 text-sm text-slate-500">Student records are not stored locally in this version.</p></div></div>;
- if(!session)return <div className="min-h-screen grid place-items-center bg-slate-50 p-6"><form onSubmit={async e=>{e.preventDefault();setAuthError('');const {error}=await supabase!.auth.signInWithPassword({email,password});if(error)setAuthError(error.message)}} className="w-full max-w-md space-y-4 rounded-2xl border bg-white p-8 shadow-xl"><div><p className="text-sm font-semibold text-blue-600">AFFAN EDUCATION SYSTEM</p><h1 className="mt-2 text-3xl font-bold text-slate-900">Teacher Login</h1><p className="mt-2 text-slate-500">School staff ke account se sign in karein.</p></div><Input type="email" required placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)}/><Input type="password" required placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)}/>{authError&&<p className="text-sm text-red-600">{authError}</p>}<Button className="w-full" type="submit">Sign in</Button><p className="text-xs text-slate-500">New account signup is disabled. School admin must create staff accounts.</p></form></div>;
- return <SchoolContext.Provider value={store}>{children}</SchoolContext.Provider>
+
+function requireNoError(
+  error: { code?: string; message?: string } | null,
+): void {
+  if (error) throw new Error(friendlyDatabaseError(error));
 }
-export function useSchool(){const store=useContext(SchoolContext);if(!store)throw new Error('useSchool must be used inside SchoolProvider');return store}
+
+function mapStudent(
+  row: Database["public"]["Tables"]["students"]["Row"],
+): Student {
+  return {
+    id: row.id,
+    schoolId: row.school_id,
+    classId: row.class_id,
+    roll: row.roll,
+    name: row.name,
+    guardian: row.guardian_name || row.guardian || row.father_name,
+    fatherName: row.father_name,
+    guardianName: row.guardian_name,
+    phone: row.phone,
+    guardianPhone: row.guardian_phone,
+    dob: row.dob ?? "",
+    gender: row.gender,
+    address: row.address,
+    admissionNo: row.admission_no,
+    admissionDate: row.admission_date,
+    photoUrl: row.photo_url,
+    status: row.status,
+    notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapClass(
+  row: Database["public"]["Tables"]["classrooms"]["Row"],
+): Classroom {
+  return {
+    id: row.id,
+    schoolId: row.school_id,
+    name: row.name,
+    section: row.section,
+    teacher: row.teacher,
+  };
+}
+
+function mapAttendance(
+  row: Database["public"]["Tables"]["attendance"]["Row"],
+): AttendanceRecord {
+  return {
+    id: row.id,
+    schoolId: row.school_id,
+    studentId: row.student_id,
+    date: row.attendance_date,
+    mark: row.mark,
+    remarks: row.remarks,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function SchoolProvider({ children }: { children: React.ReactNode }) {
+  const [status, setStatus] = useState<StoreStatus>(
+    supabaseReady ? "loading" : "setup",
+  );
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [profile, setProfile] = useState<SchoolProfile | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [classes, setClasses] = useState<Classroom[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadAccount = useCallback(async (nextUser: User | null) => {
+    setUser(nextUser);
+    setClasses([]);
+    setStudents([]);
+    setAttendance([]);
+    setProfile(null);
+    setError(null);
+    if (!nextUser || !supabase) {
+      setStatus(supabaseReady ? "signed-out" : "setup");
+      return;
+    }
+
+    setStatus("loading");
+    const profileResult = await supabase
+      .from("staff_profiles")
+      .select("*")
+      .eq("user_id", nextUser.id)
+      .maybeSingle();
+    if (profileResult.error) {
+      setError("Account details load nahi huin. Dobara koshish karein.");
+      setStatus("error");
+      return;
+    }
+    if (!profileResult.data) {
+      setStatus("setup");
+      return;
+    }
+
+    const schoolResult = await supabase
+      .from("schools")
+      .select("name")
+      .eq("id", profileResult.data.school_id)
+      .single();
+    if (schoolResult.error) {
+      setError("School details load nahi huin. Database setup check karein.");
+      setStatus("error");
+      return;
+    }
+
+    const profileWithSchool = {
+      ...profileResult.data,
+      school_name: schoolResult.data.name,
+    };
+    setProfile(profileWithSchool);
+    const today = getToday();
+    const historyDate = new Date(`${today}T00:00:00Z`);
+    historyDate.setUTCDate(historyDate.getUTCDate() - 366);
+    const historyFrom = historyDate.toISOString().slice(0, 10);
+    const [classesResult, studentsResult, attendanceResult] = await Promise.all(
+      [
+        supabase.from("classrooms").select("*").order("name").order("section"),
+        supabase.from("students").select("*").order("roll").limit(1000),
+        supabase
+          .from("attendance")
+          .select("*")
+          .gte("attendance_date", historyFrom)
+          .lte("attendance_date", today)
+          .order("attendance_date", { ascending: false })
+          .limit(10000),
+      ],
+    );
+    const dataError =
+      classesResult.error || studentsResult.error || attendanceResult.error;
+    if (dataError) {
+      setError(
+        "School records load nahi huin. Connection check karke retry karein.",
+      );
+      setStatus("error");
+      return;
+    }
+    setClasses((classesResult.data ?? []).map(mapClass));
+    setStudents((studentsResult.data ?? []).map(mapStudent));
+    setAttendance((attendanceResult.data ?? []).map(mapAttendance));
+    setStatus("ready");
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const syncUser = async (nextUser: User | null) => {
+      if (active) await loadAccount(nextUser);
+    };
+    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return;
+      if (sessionError) {
+        setError(
+          "Sign in state check nahi ho saka. Page refresh karke dekhein.",
+        );
+        setStatus("error");
+        return;
+      }
+      void syncUser(data.session?.user ?? null);
+    });
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") setPasswordRecovery(true);
+      queueMicrotask(() => void syncUser(session?.user ?? null));
+    });
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, [loadAccount]);
+
+  useEffect(() => {
+    if (!supabase || status !== "ready" || !profile) return;
+    const client = supabase;
+    const today = getToday();
+    const historyDate = new Date(`${today}T00:00:00Z`);
+    historyDate.setUTCDate(historyDate.getUTCDate() - 366);
+    const historyFrom = historyDate.toISOString().slice(0, 10);
+    const refreshClasses = async () => {
+      const { data, error: queryError } = await client
+        .from("classrooms")
+        .select("*")
+        .order("name")
+        .order("section");
+      if (queryError) {
+        setError("Class list refresh nahi ho saki. Connection check karein.");
+        setStatus("error");
+        return;
+      }
+      setClasses((data ?? []).map(mapClass));
+    };
+    const refreshStudents = async () => {
+      const { data, error: queryError } = await client
+        .from("students")
+        .select("*")
+        .order("roll")
+        .limit(1000);
+      if (queryError) {
+        setError("Student list refresh nahi ho saki. Connection check karein.");
+        setStatus("error");
+        return;
+      }
+      setStudents((data ?? []).map(mapStudent));
+    };
+    const refreshAttendance = async () => {
+      const { data, error: queryError } = await client
+        .from("attendance")
+        .select("*")
+        .gte("attendance_date", historyFrom)
+        .lte("attendance_date", today)
+        .order("attendance_date", { ascending: false })
+        .limit(10000);
+      if (queryError) {
+        setError("Attendance refresh nahi ho saki. Connection check karein.");
+        setStatus("error");
+        return;
+      }
+      setAttendance((data ?? []).map(mapAttendance));
+    };
+    const channel = client
+      .channel(`school-live-${profile.school_id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "students",
+          filter: `school_id=eq.${profile.school_id}`,
+        },
+        () => void refreshStudents(),
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "classrooms",
+          filter: `school_id=eq.${profile.school_id}`,
+        },
+        () => void refreshClasses(),
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "attendance",
+          filter: `school_id=eq.${profile.school_id}`,
+        },
+        () => void refreshAttendance(),
+      )
+      .subscribe();
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [profile, status]);
+
+  const refresh = useCallback(async () => {
+    if (!supabase || !user) return;
+    if (!profile || status !== "ready") {
+      await loadAccount(user);
+      return;
+    }
+
+    setError(null);
+    const today = getToday();
+    const historyDate = new Date(`${today}T00:00:00Z`);
+    historyDate.setUTCDate(historyDate.getUTCDate() - 366);
+    const historyFrom = historyDate.toISOString().slice(0, 10);
+    const [classesResult, studentsResult, attendanceResult] = await Promise.all(
+      [
+        supabase.from("classrooms").select("*").order("name").order("section"),
+        supabase.from("students").select("*").order("roll").limit(1000),
+        supabase
+          .from("attendance")
+          .select("*")
+          .gte("attendance_date", historyFrom)
+          .lte("attendance_date", today)
+          .order("attendance_date", { ascending: false })
+          .limit(10000),
+      ],
+    );
+    const queryError =
+      classesResult.error || studentsResult.error || attendanceResult.error;
+    if (queryError) {
+      setError(
+        "Records refresh nahi huin. Connection check karke retry karein.",
+      );
+      setStatus("error");
+      return;
+    }
+    setClasses((classesResult.data ?? []).map(mapClass));
+    setStudents((studentsResult.data ?? []).map(mapStudent));
+    setAttendance((attendanceResult.data ?? []).map(mapAttendance));
+    setStatus("ready");
+  }, [loadAccount, profile, status, user]);
+
+  const store = useMemo<SchoolStore>(
+    () => ({
+      status,
+      passwordRecovery,
+      profile,
+      user,
+      classes,
+      students,
+      attendance,
+      error,
+      signIn: async (email, password) => {
+        if (!supabase)
+          throw new Error("Supabase settings pehle configure karein.");
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInError) throw new Error("Email ya password sahi nahi hai.");
+      },
+      signOut: async () => {
+        if (!supabase) return;
+        const { error: signOutError } = await supabase.auth.signOut();
+        if (signOutError)
+          throw new Error("Sign out nahi ho saka. Dobara koshish karein.");
+      },
+      sendPasswordReset: async (email) => {
+        if (!supabase)
+          throw new Error("Supabase settings pehle configure karein.");
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+          email.trim(),
+          { redirectTo: `${window.location.origin}/` },
+        );
+        if (resetError)
+          throw new Error("Reset link nahi bhej saka. Email check karein.");
+      },
+      updatePassword: async (password) => {
+        if (!supabase)
+          throw new Error("Supabase settings pehle configure karein.");
+        const { error: updateError } = await supabase.auth.updateUser({
+          password,
+        });
+        if (updateError)
+          throw new Error(
+            "Password update nahi ho saka. Link expire ho gaya ho sakta hai.",
+          );
+        setPasswordRecovery(false);
+        await loadAccount(user);
+      },
+      initializeSchool: async (schoolName, fullName) => {
+        if (!supabase)
+          throw new Error("Supabase settings pehle configure karein.");
+        const { error: setupError } = await supabase.rpc("initialize_school", {
+          p_school_name: schoolName.trim(),
+          p_full_name: fullName.trim(),
+        });
+        if (setupError) {
+          throw new Error(
+            setupError.message.includes("already belongs")
+              ? "Is account ka school pehle se set up hai. Refresh karke dekhein."
+              : "School setup nahi ho saka. Details check karke retry karein.",
+          );
+        }
+        await loadAccount(user);
+      },
+      refresh,
+      addClass: async (input) => {
+        if (!supabase || !profile)
+          throw new Error("School session available nahi hai.");
+        const { error: insertError } = await supabase
+          .from("classrooms")
+          .insert({
+            school_id: profile.school_id,
+            name: input.name.trim(),
+            section: input.section.trim(),
+            teacher: input.teacher.trim(),
+          });
+        requireNoError(insertError);
+        await refresh();
+      },
+      updateClass: async (id, input) => {
+        if (!supabase) throw new Error("School session available nahi hai.");
+        const { error: updateError } = await supabase
+          .from("classrooms")
+          .update({
+            name: input.name.trim(),
+            section: input.section.trim(),
+            teacher: input.teacher.trim(),
+          })
+          .eq("id", id);
+        requireNoError(updateError);
+        await refresh();
+      },
+      removeClass: async (id) => {
+        if (!supabase) throw new Error("School session available nahi hai.");
+        const { error: deleteError } = await supabase
+          .from("classrooms")
+          .delete()
+          .eq("id", id);
+        requireNoError(deleteError);
+        await refresh();
+      },
+      studentsIn: (classId) =>
+        students
+          .filter((student) => student.classId === classId)
+          .sort((a, b) => a.roll - b.roll),
+      addStudent: async (classId, input) => {
+        if (!supabase || !profile)
+          throw new Error("School session available nahi hai.");
+        const { error: insertError } = await supabase.from("students").insert({
+          class_id: classId,
+          school_id: profile.school_id,
+          roll: input.roll,
+          name: input.name.trim(),
+          guardian: input.guardianName.trim(),
+          guardian_name: input.guardianName.trim(),
+          father_name: input.fatherName.trim(),
+          phone: input.phone.trim(),
+          guardian_phone: input.guardianPhone.trim(),
+          dob: input.dob || null,
+          gender: input.gender,
+          address: input.address.trim(),
+          admission_no: input.admissionNo.trim(),
+          admission_date: input.admissionDate,
+          photo_url: input.photoUrl,
+          status: input.status,
+          notes: input.notes.trim(),
+        });
+        requireNoError(insertError);
+        await refresh();
+      },
+      updateStudent: async (id, input) => {
+        if (!supabase) throw new Error("School session available nahi hai.");
+        const { error: updateError } = await supabase
+          .from("students")
+          .update({
+            roll: input.roll,
+            name: input.name.trim(),
+            guardian: input.guardianName.trim(),
+            guardian_name: input.guardianName.trim(),
+            father_name: input.fatherName.trim(),
+            phone: input.phone.trim(),
+            guardian_phone: input.guardianPhone.trim(),
+            dob: input.dob || null,
+            gender: input.gender,
+            address: input.address.trim(),
+            admission_no: input.admissionNo.trim(),
+            admission_date: input.admissionDate,
+            photo_url: input.photoUrl,
+            status: input.status,
+            notes: input.notes.trim(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", id);
+        requireNoError(updateError);
+        await refresh();
+      },
+      removeStudent: async (id) => {
+        if (!supabase) throw new Error("School session available nahi hai.");
+        const { error: deleteError } = await supabase
+          .from("students")
+          .delete()
+          .eq("id", id);
+        requireNoError(deleteError);
+        await refresh();
+      },
+      getMark: (studentId, date) =>
+        attendance.find(
+          (record) => record.studentId === studentId && record.date === date,
+        )?.mark,
+      saveMarks: async (changes) => {
+        if (changes.length === 0) return;
+        if (!supabase || !profile)
+          throw new Error("School session available nahi hai.");
+        const { error: upsertError } = await supabase.from("attendance").upsert(
+          changes.map(({ studentId: student_id, date, mark }) => ({
+            school_id: profile.school_id,
+            student_id,
+            attendance_date: date,
+            mark,
+            updated_at: new Date().toISOString(),
+          })),
+          { onConflict: "student_id,attendance_date" },
+        );
+        requireNoError(upsertError);
+        await refresh();
+      },
+    }),
+    [
+      attendance,
+      classes,
+      error,
+      loadAccount,
+      passwordRecovery,
+      profile,
+      refresh,
+      status,
+      students,
+      user,
+    ],
+  );
+
+  return (
+    <SchoolContext.Provider value={store}>{children}</SchoolContext.Provider>
+  );
+}
+
+export function useSchool() {
+  const store = useContext(SchoolContext);
+  if (!store) throw new Error("useSchool must be used inside SchoolProvider");
+  return store;
+}

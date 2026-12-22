@@ -12,7 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PanelRouteImport } from './routes/panel'
 import { Route as PanelIndexRouteImport } from './routes/panel.index'
+import { Route as PanelClassesRouteImport } from './routes/panel.classes'
 import { Route as PanelHazriRouteImport } from './routes/panel.hazri'
+import { Route as PanelReportsRouteImport } from './routes/panel.reports'
+import { Route as PanelStudentsStudentIdRouteImport } from './routes/panel.students.$studentId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -29,36 +32,81 @@ const PanelIndexRoute = PanelIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PanelRoute,
 } as any)
+const PanelClassesRoute = PanelClassesRouteImport.update({
+  id: '/classes',
+  path: '/classes',
+  getParentRoute: () => PanelRoute,
+} as any)
 const PanelHazriRoute = PanelHazriRouteImport.update({
   id: '/hazri',
   path: '/hazri',
+  getParentRoute: () => PanelRoute,
+} as any)
+const PanelReportsRoute = PanelReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => PanelRoute,
+} as any)
+const PanelStudentsStudentIdRoute = PanelStudentsStudentIdRouteImport.update({
+  id: '/students/$studentId',
+  path: '/students/$studentId',
   getParentRoute: () => PanelRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/panel': typeof PanelRouteWithChildren
+  '/panel/classes': typeof PanelClassesRoute
   '/panel/hazri': typeof PanelHazriRoute
+  '/panel/reports': typeof PanelReportsRoute
   '/panel/': typeof PanelIndexRoute
+  '/panel/students/$studentId': typeof PanelStudentsStudentIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/panel/classes': typeof PanelClassesRoute
   '/panel/hazri': typeof PanelHazriRoute
+  '/panel/reports': typeof PanelReportsRoute
   '/panel': typeof PanelIndexRoute
+  '/panel/students/$studentId': typeof PanelStudentsStudentIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/panel': typeof PanelRouteWithChildren
+  '/panel/classes': typeof PanelClassesRoute
   '/panel/hazri': typeof PanelHazriRoute
+  '/panel/reports': typeof PanelReportsRoute
   '/panel/': typeof PanelIndexRoute
+  '/panel/students/$studentId': typeof PanelStudentsStudentIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/panel' | '/panel/hazri' | '/panel/'
+  fullPaths:
+    | '/'
+    | '/panel'
+    | '/panel/classes'
+    | '/panel/hazri'
+    | '/panel/reports'
+    | '/panel/'
+    | '/panel/students/$studentId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/panel/hazri' | '/panel'
-  id: '__root__' | '/' | '/panel' | '/panel/hazri' | '/panel/'
+  to:
+    | '/'
+    | '/panel/classes'
+    | '/panel/hazri'
+    | '/panel/reports'
+    | '/panel'
+    | '/panel/students/$studentId'
+  id:
+    | '__root__'
+    | '/'
+    | '/panel'
+    | '/panel/classes'
+    | '/panel/hazri'
+    | '/panel/reports'
+    | '/panel/'
+    | '/panel/students/$studentId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -89,6 +137,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PanelIndexRouteImport
       parentRoute: typeof PanelRoute
     }
+    '/panel/classes': {
+      id: '/panel/classes'
+      path: '/classes'
+      fullPath: '/panel/classes'
+      preLoaderRoute: typeof PanelClassesRouteImport
+      parentRoute: typeof PanelRoute
+    }
     '/panel/hazri': {
       id: '/panel/hazri'
       path: '/hazri'
@@ -96,17 +151,37 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PanelHazriRouteImport
       parentRoute: typeof PanelRoute
     }
+    '/panel/reports': {
+      id: '/panel/reports'
+      path: '/reports'
+      fullPath: '/panel/reports'
+      preLoaderRoute: typeof PanelReportsRouteImport
+      parentRoute: typeof PanelRoute
+    }
+    '/panel/students/$studentId': {
+      id: '/panel/students/$studentId'
+      path: '/students/$studentId'
+      fullPath: '/panel/students/$studentId'
+      preLoaderRoute: typeof PanelStudentsStudentIdRouteImport
+      parentRoute: typeof PanelRoute
+    }
   }
 }
 
 interface PanelRouteChildren {
+  PanelClassesRoute: typeof PanelClassesRoute
   PanelHazriRoute: typeof PanelHazriRoute
+  PanelReportsRoute: typeof PanelReportsRoute
   PanelIndexRoute: typeof PanelIndexRoute
+  PanelStudentsStudentIdRoute: typeof PanelStudentsStudentIdRoute
 }
 
 const PanelRouteChildren: PanelRouteChildren = {
+  PanelClassesRoute: PanelClassesRoute,
   PanelHazriRoute: PanelHazriRoute,
+  PanelReportsRoute: PanelReportsRoute,
   PanelIndexRoute: PanelIndexRoute,
+  PanelStudentsStudentIdRoute: PanelStudentsStudentIdRoute,
 }
 
 const PanelRouteWithChildren = PanelRoute._addFileChildren(PanelRouteChildren)

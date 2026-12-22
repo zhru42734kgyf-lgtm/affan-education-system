@@ -4,17 +4,17 @@ This document describes the project for developers and AI agents working on this
 
 ## Project Overview
 
-Affan Education System: an online class register for school teachers. Teachers pick a class, keep each student's details, and mark daily attendance ("hazri"). It replaces paper registers.
+Affan Education System: a school management application for teachers. It provides school-isolated student records, class/section management, daily attendance, and reports through Supabase.
 
-**Continue from [PLAN.md](PLAN.md).** Milestone 1 (landing page, Students, Hazri) is built on sample data. Nothing is persisted yet and there is no login.
+**Continue from [PLAN.md](PLAN.md).** Core authentication, school setup, student CRUD, classes, attendance, and reports are implemented. Live use requires a configured Supabase project; see [README.md](README.md).
 
 ### Product decisions
 
 - UI copy is Roman Hindi/Urdu with everyday English school words (student, class, present). Keep it that way; `<html lang="hi-Latn">`.
 - Visual idea: a paper school register. Cloth-green cover, blue ruled lines (`rule`), a red margin line (`margin-line`), and pen ink (`ink`). The handwriting font (`font-ink`, Kalam) is only for things a teacher would write by hand, never for UI labels.
 - Light theme only. All palette values live in `:root` in `src/styles.css`.
-- Sample data comes only from `src/data/fixtures.ts`. State lives in `src/lib/school-store.tsx` (browser memory, reset on refresh). Screens talk only to `useSchool()`, so the database milestone can swap the store without redesigning screens.
-- The yellow demo notice in `src/routes/panel.tsx` must stay until data is really saved AND login protects it. This is children's personal data: do not ship persistence without auth.
+- `src/data/fixtures.ts` contains types only; never add pretend student data. `src/lib/school-store.tsx` is the Supabase auth/data boundary. Screens use `useSchool()` and must report failed writes rather than showing success.
+- All student and attendance reads/writes require Supabase Auth and school/class RLS. Keep service-role credentials out of the browser. Review `supabase/schema.sql` before changing policies.
 - The selected class is the `class` search param on `/panel`, so a class page can be linked.
 - "Today" comes from route loaders through `getToday()` (Asia/Kolkata clock) to avoid hydration mismatches. Sunday is treated as the weekly holiday in `schoolDays()`.
 
@@ -40,28 +40,33 @@ Affan Education System: an online class register for school teachers. Teachers p
 ├── src
 │   ├── components
 │   │   ├── brand.tsx       # School name and emblem.
-│   │   ├── hazri-grid.tsx  # Attendance grid (landing page and panel), mark styles.
+│   │   ├── hazri-grid.tsx  # Staged attendance grid and mark styles.
 │   │   ├── student-form.tsx # Add/edit student form with validation.
 │   │   ├── error-pages.tsx # Themed 404 and route error pages with home/retry actions.
 │   │   └── ui          # shadcn/ui controls, overlays, feedback, forms, and tables.
 │   ├── examples
 │   │   └── validated-form.tsx # Unmounted form pattern with validation, pending, error, and success states.
 │   ├── data
-│   │   └── fixtures.ts # Sample classes, students and types.
+│   │   └── fixtures.ts # Shared domain types only.
 │   ├── lib
 │   │   ├── dates.ts    # School-day and date formatting helpers.
-│   │   ├── school-store.tsx # In-memory store, useSchool().
+│   │   ├── database.types.ts # Supabase table and function types.
+│   │   ├── school-store.tsx # Authenticated Supabase store, useSchool().
+│   │   ├── supabase.ts # Public-key Supabase client.
 │   │   └── utils.ts    # cn() helper for merging Tailwind classes.
 │   ├── routes
 │   │   ├── __root.tsx  # HTML shell, <head> metadata (siteName, siteDescription), the tooltip provider, and the toast container.
-│   │   ├── index.tsx   # Landing page (/).
-│   │   ├── panel.tsx   # Teacher panel layout: class switcher, page tabs, demo notice.
+│   │   ├── index.tsx   # Authenticated dashboard (/).
+│   │   ├── panel.tsx   # Teacher panel layout and class switcher.
 │   │   ├── panel.index.tsx # /panel: student list, details, add, edit, remove.
-│   │   └── panel.hazri.tsx # /panel/hazri: attendance for the last six school days.
+│   │   ├── panel.students.$studentId.tsx # /panel/students/:studentId profile.
+│   │   ├── panel.classes.tsx # /panel/classes: class/section admin.
+│   │   ├── panel.hazri.tsx # /panel/hazri: staged date-based attendance.
+│   │   └── panel.reports.tsx # /panel/reports: attendance summaries and export.
 │   ├── router.tsx      # Creates the router from the generated route tree.
 │   └── styles.css      # Tailwind import, theme variables, base styles.
 ├── components.json     # shadcn/ui config, used by `npx shadcn add`.
-├── netlify.toml        # Build command, publish directory, dev server ports.
+├── netlify.toml        # Build command, publish directory, and Netlify settings.
 ├── package.json
 ├── tsconfig.json
 └── vite.config.ts      # Vite path aliases and Tailwind, Netlify, TanStack Start, React plugins.
@@ -124,11 +129,11 @@ Pages are rendered on the server first, where `window` and `localStorage` don't 
 
 ## Configuration Files
 
-| File             | Purpose                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| `vite.config.ts` | Vite path aliases and Tailwind, Netlify, TanStack Start, React plugins                           |
-| `tsconfig.json`  | Strict TypeScript, with the `@/*` alias for `src/*`                                              |
-| `netlify.toml`   | Builds with `vite build`, publishes `dist/client`, dev server on port 8888 proxying Vite on 3000 |
+| File             | Purpose                                                                   |
+| ---------------- | ------------------------------------------------------------------------- |
+| `vite.config.ts` | Vite path aliases and Tailwind, Netlify, TanStack Start, React plugins    |
+| `tsconfig.json`  | Strict TypeScript, with the `@/*` alias for `src/*`                       |
+| `netlify.toml`   | Netlify build and SSR deployment; root config sets the app base directory |
 
 ## Development Commands
 
