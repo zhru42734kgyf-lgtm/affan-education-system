@@ -1,0 +1,1 @@
+Affan Education System – A modern education management platform designed to simplify school operations, teacher activities, student records, attendance, and daily academic management. Built with React, TypeScript, and Supabase.
