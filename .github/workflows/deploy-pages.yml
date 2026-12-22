@@ -37,6 +37,9 @@ jobs:
 
       - name: Build
         working-directory: affan-school-professional-source/school_src
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: pnpm exec vite build --config vite.pages.config.ts && cp dist/client/index.html dist/client/404.html
 
       - name: Configure Pages

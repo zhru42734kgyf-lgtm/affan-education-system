@@ -79,7 +79,7 @@ Check that every legacy class, student, attendance row, and staff profile now ha
 
 This repository includes a root `netlify.toml` with the app base directory configured. Connect the repository to Netlify, set the two `VITE_SUPABASE_*` environment variables, and deploy. Netlify builds the TanStack Start server and serves direct navigation to nested routes through its SSR function. Do not replace that handler with a static `index.html` rewrite.
 
-The app also has a static GitHub Pages build for the public UI shell; it does not provide production server-side routing or a configured database and should not be used for managing real student data.
+The app also supports a static GitHub Pages build. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under repository Settings → Secrets and variables → Actions; the Pages workflow passes them into the build. In Settings → Pages, select GitHub Actions as the deployment source. The Pages version uses client-side routes with an SPA fallback, and relies on Supabase Auth and RLS for data protection. It does not include Netlify's server-rendered deployment.
 
 ## Useful commands
 
