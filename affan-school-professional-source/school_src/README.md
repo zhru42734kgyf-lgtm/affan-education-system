@@ -12,7 +12,11 @@ Abhi sab kuch sample data par chalta hai. Page refresh karne par data reset ho j
 
 ## Technology
 
-TanStack Start (React 19, TypeScript), Tailwind CSS 4, shadcn/ui, React Hook Form, Zod. Hosting Netlify par.
+TanStack Start (React 19, TypeScript), Tailwind CSS 4, shadcn/ui, React Hook Form, Zod. Netlify par full app chalti hai; GitHub Pages ke liye static build bhi hai.
+
+## Public website
+
+GitHub Pages deployment `main` branch par har push ke baad khud chalti hai. Successful deployment ke baad website [yahan](https://zhru42734kgyf-lgtm.github.io/affan-education-system/) milegi. Workflow file: `.github/workflows/deploy-pages.yml`.
 
 ## Apne computer par chalana
 

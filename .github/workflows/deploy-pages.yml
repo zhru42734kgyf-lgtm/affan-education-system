@@ -33,11 +33,11 @@ jobs:
 
       - name: Install dependencies
         working-directory: affan-school-professional-source/school_src
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build
         working-directory: affan-school-professional-source/school_src
-        run: pnpm build && cp dist/client/index.html dist/client/404.html
+        run: pnpm exec vite build --config vite.pages.config.ts && cp dist/client/index.html dist/client/404.html
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
